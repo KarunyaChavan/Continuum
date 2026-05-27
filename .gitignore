@@ -1,0 +1,46 @@
+target/
+**/target/
+**/node_modules/
+dist/
+*.env
+*.env
+*.env.*
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.pem
+*.key
+*.p12
+*.der
+Cargo.lock
+
+# IDE / editor
+.vscode/
+.idea/
+/.history/
+*.sublime-workspace
+*.sublime-project
+
+# macOS
+.DS_Store
+
+# Logs
+logs/
+*.log
+
+# Build artifacts
+/dist/
+/build/
+
+# Tauri / frontend
+/src-tauri/target/
+/node_modules/
+
+# Rust
+/target/
+Cargo.lock
+
+# Misc
+thumbs.db
+
