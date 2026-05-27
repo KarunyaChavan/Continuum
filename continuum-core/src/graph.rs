@@ -190,6 +190,7 @@ impl Default for ContinuumEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::CONFIG;
 
     #[test]
     fn test_basic_propagation_and_blast() {
@@ -231,14 +232,17 @@ mod tests {
             },
         );
 
-        let risks = engine.propagate_risk(a, 1.0);
+        let risks = engine.propagate_risk(a, CONFIG.default_start_prob);
         let rb = risks.get(&b).cloned().unwrap_or(0.0);
         assert!(rb > 0.7);
 
         let rc = risks.get(&c).cloned().unwrap_or(0.0);
         assert!(rc > 0.3);
 
-        let br = engine.blast_radius(&risks, 0.4);
+        let br = engine.blast_radius(
+            &risks,
+            CONFIG.default_compromise_threshold,
+        );
         assert!(br > 0.0);
     }
 }

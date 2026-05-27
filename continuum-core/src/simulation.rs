@@ -7,6 +7,7 @@
 //! MVP security scenarios for testing and analysis.
 use petgraph::graph::NodeIndex;
 
+use crate::config::CONFIG;
 use crate::graph::ContinuumEngine;
 
 impl ContinuumEngine {
@@ -33,7 +34,7 @@ impl ContinuumEngine {
         primary: NodeIndex,
         threshold: f64,
     ) -> (f64, Vec<NodeIndex>) {
-        let risks = self.propagate_risk(primary, 1.0);
+        let risks = self.propagate_risk(primary, CONFIG.default_start_prob);
 
         let blast = self.blast_radius(&risks, threshold);
 

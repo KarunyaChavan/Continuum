@@ -8,7 +8,17 @@
 //!
 //! - `ContinuumEngine` - core graph and simulation APIs
 //! - `IdentityNode`, `DependencyEdge`, `NodeType` - typed graph model
+pub mod config;
+pub mod crypto;
 pub mod graph;
 pub mod simulation;
+pub mod storage;
 
+pub use config::{Config, CONFIG};
+#[cfg(feature = "sqlite")]
+pub use crypto::Argon2KeyManager;
+pub use crypto::{KeyManager, NoopKeyManager};
 pub use graph::{ContinuumEngine, DependencyEdge, IdentityNode, NodeType};
+#[cfg(feature = "sqlite")]
+pub use storage::SqliteStore;
+pub use storage::{InMemoryStore, Storage};
