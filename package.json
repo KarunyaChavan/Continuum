@@ -1,0 +1,15 @@
+{
+  "name": "continuum-monorepo",
+  "private": true,
+  "description": "Continuum — local-first digital survivability platform monorepo",
+  "workspaces": [
+    "web"
+  ],
+  "scripts": {
+    "dev": "npm run tauri dev --workspace=web",
+    "build": "npm run tauri build --workspace=web",
+    "lint": "npm run lint --workspace=web",
+    "tauri": "npm run tauri --workspace=web",
+    "test:core": "cargo test --workspace"
+  }
+}

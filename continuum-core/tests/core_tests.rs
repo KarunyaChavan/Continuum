@@ -27,6 +27,7 @@ fn end_to_end_compromise_scenario() {
         primary,
         gh,
         DependencyEdge {
+            edge_type: continuum_core::graph::EdgeType::RecoveryAuthority,
             propagation_weight: 0.8,
         },
     );
@@ -34,6 +35,7 @@ fn end_to_end_compromise_scenario() {
         primary,
         bank,
         DependencyEdge {
+            edge_type: continuum_core::graph::EdgeType::RecoveryAuthority,
             propagation_weight: 0.3,
         },
     );

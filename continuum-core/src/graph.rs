@@ -49,7 +49,26 @@ pub struct IdentityNode {
     pub base_vulnerability: f64,
 }
 
-/// Directed dependency edge containing a propagation weight.
+/// The kind of relationship a directed edge models.
+///
+/// These variants match the four dependency types described in the spec:
+/// recovery authority, SSO trust, authentication dependency, and fallback
+/// ownership.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EdgeType {
+    /// Source node can initiate recovery of the target (e.g. email → service).
+    RecoveryAuthority,
+    /// Source is an SSO provider for the target service.
+    SsoTrust,
+    /// Target requires the source for day-to-day authentication.
+    AuthenticationDependency,
+    /// Source acts as a fallback access path if the target's primary auth
+    /// fails.
+    FallbackOwnership,
+}
+
+/// Directed dependency edge containing relationship type and propagation
+/// weight.
 ///
 /// The `propagation_weight` models how much compromise probability is
 /// transmitted from the source node to the target node. Values should be in
@@ -57,6 +76,8 @@ pub struct IdentityNode {
 /// propagation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DependencyEdge {
+    /// The nature of the dependency relationship between the two nodes.
+    pub edge_type: EdgeType,
     /// Weight applied when propagating compromise probability.
     /// Should be in the range [0,1].
     pub propagation_weight: f64,
@@ -221,6 +242,7 @@ mod tests {
             a,
             b,
             DependencyEdge {
+                edge_type: EdgeType::RecoveryAuthority,
                 propagation_weight: 0.8,
             },
         );
@@ -228,6 +250,7 @@ mod tests {
             b,
             c,
             DependencyEdge {
+                edge_type: EdgeType::AuthenticationDependency,
                 propagation_weight: 0.5,
             },
         );

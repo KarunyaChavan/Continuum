@@ -54,9 +54,10 @@ impl EncryptedSqliteStore {
             params![params_blob],
         )?;
         conn.execute(
-            "INSERT OR REPLACE INTO meta (k,v) VALUES ('aead','xchacha20poly1305')",
-            params![b"1"],
+            "INSERT OR REPLACE INTO meta (k,v) VALUES ('aead', 'xchacha20poly1305')",
+            params![],
         )?;
+
 
         Ok(Self {
             conn,

@@ -1,2 +1,4 @@
 [workspace]
-members = ["continuum-core"]
+resolver = "2"
+members = ["continuum-core", "web/src-tauri"]
+

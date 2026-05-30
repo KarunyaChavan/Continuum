@@ -62,6 +62,7 @@ mod tests {
             a,
             b,
             DependencyEdge {
+                edge_type: crate::graph::EdgeType::RecoveryAuthority,
                 propagation_weight: 0.5,
             },
         );

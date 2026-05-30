@@ -18,7 +18,7 @@ pub use config::{Config, CONFIG};
 #[cfg(feature = "sqlite")]
 pub use crypto::Argon2KeyManager;
 pub use crypto::{KeyManager, NoopKeyManager};
-pub use graph::{ContinuumEngine, DependencyEdge, IdentityNode, NodeType};
+pub use graph::{ContinuumEngine, DependencyEdge, EdgeType, IdentityNode, NodeType};
 #[cfg(feature = "sqlite")]
 pub use storage::SqliteStore;
 pub use storage::{InMemoryStore, Storage};
