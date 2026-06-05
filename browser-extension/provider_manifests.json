@@ -1,0 +1,33 @@
+{
+  "providers": [
+    {
+      "provider_id": "google_account",
+      "anchor_id": "primary-gmail",
+      "anchor_name": "Primary Google Account",
+      "match_url": "https://myaccount.google.com/security",
+      "match_urls": [
+        "https://myaccount.google.com/security",
+        "https://myaccount.google.com/connections",
+        "https://myaccount.google.com/permissions"
+      ],
+      "selectors": {
+        "recovery_email": "div[data-recovery-email] span",
+        "recovery_phone": "div[data-recovery-phone] span",
+        "mfa_status": "div[data-mfa-status]",
+        "passkey_status": "div[data-passkey-status]",
+        "connected_services": [
+          ".mMsbvc",
+          "a[href*='myaccount.google.com/connections']",
+          "a[href*='myaccount.google.com/permissions']",
+          "a[href^='connections/overview/']",
+          "a[href*='/connections/overview/']",
+          "div[data-connected-service] span",
+          "div[role='listitem'] span",
+          "main a span",
+          "section:has(a[href*='connections']) span",
+          "section:has(a[href*='permissions']) span"
+        ]
+      }
+    }
+  ]
+}

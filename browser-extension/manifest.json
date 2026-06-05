@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Continuum Extractor",
+  "version": "1.0.0",
+  "description": "Extracts security dependency mappings for Continuum simulation engine.",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://myaccount.google.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Continuum Observer"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://myaccount.google.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["provider_manifests.json"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}
