@@ -5,9 +5,10 @@
  * cascading failure compromise simulation, and security playbooks.
  */
 
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 
 import { invoke } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import './App.css'
 
 // TYPES 
@@ -61,6 +62,16 @@ export default function App() {
   // Graph Data
   const [graph, setGraph] = useState<UIGraph>({ nodes: [], edges: [] })
   const [selectedNodeIndex, setSelectedNodeIndex] = useState<number | null>(null)
+  const [graphViewport, setGraphViewport] = useState({ x: 0, y: 0, scale: 1 })
+  const graphPaneRef = useRef<HTMLDivElement | null>(null)
+  const panRef = useRef({
+    active: false,
+    startClientX: 0,
+    startClientY: 0,
+    startX: 0,
+    startY: 0,
+    moved: false,
+  })
 
   // Simulation State
   const [simReport, setSimReport] = useState<SimulationReport | null>(null)
@@ -79,6 +90,17 @@ export default function App() {
   const [newEdgeWeight, setNewEdgeWeight] = useState(0.5)
 
   //  COMMAND WRAPPERS 
+
+  useEffect(() => {
+    const unlisten = listen('graph-updated', () => {
+      if (isUnlocked) {
+        fetchGraph()
+      }
+    })
+    return () => {
+      unlisten.then(f => f())
+    }
+  }, [isUnlocked])
 
   const fetchGraph = async () => {
     try {
@@ -136,6 +158,21 @@ export default function App() {
       setSimulatingNodeIndex(null)
       setSelectedNodeIndex(null)
       setSuccessMsg('Ecosystem reset to defaults.')
+      setErrorMsg('')
+    } catch (err) {
+      setErrorMsg(String(err))
+    }
+  }
+
+  const handleClearGraph = async () => {
+    if (!confirm('Clear all sample data? The extension will repopulate the graph with your real account data next time you visit a supported page.')) return
+    try {
+      const g = await invoke<UIGraph>('clear_graph')
+      setGraph(g)
+      setSimReport(null)
+      setSimulatingNodeIndex(null)
+      setSelectedNodeIndex(null)
+      setSuccessMsg('Sample data cleared. Reload your Google Security page to ingest live data.')
       setErrorMsg('')
     } catch (err) {
       setErrorMsg(String(err))
@@ -215,6 +252,75 @@ export default function App() {
     setSimReport(null)
     setSimulatingNodeIndex(null)
     setSuccessMsg('Cleared simulation. Displaying baseline vulnerability.')
+  }
+
+  const clampGraphScale = (scale: number) => Math.min(2.5, Math.max(0.35, scale))
+
+  const handleGraphWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    e.preventDefault()
+    const pane = graphPaneRef.current
+    if (!pane) return
+
+    const rect = pane.getBoundingClientRect()
+    const pointerX = e.clientX - rect.left
+    const pointerY = e.clientY - rect.top
+
+    setGraphViewport((current) => {
+      const nextScale = clampGraphScale(current.scale * (e.deltaY > 0 ? 0.9 : 1.1))
+      const graphX = (pointerX - current.x) / current.scale
+      const graphY = (pointerY - current.y) / current.scale
+
+      return {
+        scale: nextScale,
+        x: pointerX - graphX * nextScale,
+        y: pointerY - graphY * nextScale,
+      }
+    })
+  }
+
+  const handleGraphPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return
+
+    panRef.current = {
+      active: true,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      startX: graphViewport.x,
+      startY: graphViewport.y,
+      moved: false,
+    }
+  }
+
+  const handleGraphPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!panRef.current.active) return
+
+    const dx = e.clientX - panRef.current.startClientX
+    const dy = e.clientY - panRef.current.startClientY
+    if (Math.abs(dx) + Math.abs(dy) > 4) {
+      if (!panRef.current.moved) {
+        panRef.current.moved = true
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }
+    }
+
+    if (panRef.current.moved) {
+      setGraphViewport((current) => ({
+        ...current,
+        x: panRef.current.startX + dx,
+        y: panRef.current.startY + dy,
+      }))
+    }
+  }
+
+  const handleGraphPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    panRef.current.active = false
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
+  }
+
+  const handleGraphDoubleClick = () => {
+    setGraphViewport({ x: 0, y: 0, scale: 1 })
   }
 
   //  GRAPH VISUALIZATION LAYOUT ─
@@ -414,8 +520,11 @@ export default function App() {
         </div>
 
         <div className="actions">
-          <button className="btn btn--secondary btn--sm" onClick={handleReset}>
+          <button className="btn btn--secondary btn--sm" onClick={handleReset} title="Restore built-in sample topology">
             🔄 Reset Map
+          </button>
+          <button className="btn btn--warning btn--sm" onClick={handleClearGraph} title="Wipe sample data — extension will repopulate with your real accounts">
+            🧹 Clear Sample Data
           </button>
           <button className="btn btn--danger btn--sm" onClick={handleLock}>
             🔒 Lock Vault
@@ -516,166 +625,183 @@ export default function App() {
             )}
           </div>
 
-          <div className="graph-canvas-container">
+          <div
+            ref={graphPaneRef}
+            className="graph-canvas-container"
+            onWheel={handleGraphWheel}
+            onPointerDown={handleGraphPointerDown}
+            onPointerMove={handleGraphPointerMove}
+            onPointerUp={handleGraphPointerUp}
+            onPointerCancel={handleGraphPointerUp}
+            onDoubleClick={handleGraphDoubleClick}
+          >
             {graph.nodes.length === 0 ? (
               <div className="empty-state">No nodes loaded. Reset the graph or create custom nodes.</div>
             ) : (
-              <svg className="graph-svg" width={width} height={height}>
-                <defs>
-                  {/* Arrowhead markers */}
-                  <marker
-                    id="arrow"
-                    viewBox="0 0 10 10"
-                    refX="23"
-                    refY="5"
-                    markerWidth="6"
-                    markerHeight="6"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
-                  </marker>
-                  <marker
-                    id="arrow-compromised"
-                    viewBox="0 0 10 10"
-                    refX="23"
-                    refY="5"
-                    markerWidth="6"
-                    markerHeight="6"
-                    orient="auto-start-reverse"
-                  >
-                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" />
-                  </marker>
-                </defs>
-
-                {/* Vertical columns guidelines */}
-                {[0, 1, 2, 3].map((colIdx) => (
-                  <line
-                    key={`guide-${colIdx}`}
-                    x1={90 + colIdx * 220}
-                    y1={30}
-                    x2={90 + colIdx * 220}
-                    y2={height - 30}
-                    stroke="#1e293b"
-                    strokeWidth={1}
-                    strokeDasharray="4,6"
-                  />
-                ))}
-
-                {/* Render Edges */}
-                {graph.edges.map((edge, i) => {
-                  const srcPos = nodePositions[edge.source]
-                  const tgtPos = nodePositions[edge.target]
-                  if (!srcPos || !tgtPos) return null
-
-                  // Determine if this connection is compromised in the active simulation
-                  const isCompromised =
-                    simReport &&
-                    (simReport.risks[edge.source] || 0) >= 0.4 &&
-                    (simReport.risks[edge.target] || 0) >= 0.4
-
-                  return (
-                    <g key={`edge-${i}`}>
-                      <path
-                        d={`M ${srcPos.x} ${srcPos.y} L ${tgtPos.x} ${tgtPos.y}`}
-                        stroke={isCompromised ? '#f43f5e' : '#334155'}
-                        strokeWidth={isCompromised ? 2.5 : 1.5}
-                        fill="none"
-                        markerEnd={`url(#${isCompromised ? 'arrow-compromised' : 'arrow'})`}
-                        className={isCompromised ? 'edge-compromised' : ''}
-                      />
-                      {/* Optional: Edge label on hover */}
-                      <text
-                        x={(srcPos.x + tgtPos.x) / 2}
-                        y={(srcPos.y + tgtPos.y) / 2 - 6}
-                        fill={isCompromised ? '#fda4af' : '#64748b'}
-                        fontSize="9"
-                        textAnchor="middle"
-                        className="edge-label"
-                      >
-                        {Math.round(edge.propagation_weight * 100)}%
-                      </text>
-                    </g>
-                  )
-                })}
-
-                {/* Render Nodes */}
-                {graph.nodes.map((node) => {
-                  const pos = nodePositions[node.index]
-                  if (!pos) return null
-
-                  const typeColor = TYPE_DETAILS[node.node_type]?.color || '#cbd5e1'
-                  const isSelected = selectedNodeIndex === node.index
-
-                  // Risk indicators
-                  const riskProb = simReport ? simReport.risks[node.index] || 0 : 0
-                  const isCompromised = simReport && riskProb >= 0.4
-                  const isRootSource = simulatingNodeIndex === node.index
-
-                  let nodeGlowColor = 'rgba(148, 163, 184, 0.15)'
-                  if (isSelected) {
-                    nodeGlowColor = 'rgba(56, 189, 248, 0.4)'
-                  }
-                  if (simReport) {
-                    if (isRootSource) {
-                      nodeGlowColor = 'rgba(239, 68, 68, 0.8)'
-                    } else if (isCompromised) {
-                      nodeGlowColor = `rgba(244, 63, 94, ${0.4 + riskProb * 0.4})`
-                    }
-                  }
-
-                  return (
-                    <g
-                      key={`node-${node.index}`}
-                      className={`graph-node ${isSelected ? 'selected' : ''}`}
-                      transform={`translate(${pos.x}, ${pos.y})`}
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setSelectedNodeIndex(node.index)
-                      }}
+              <div
+                className="graph-viewport"
+                style={{
+                  transform: `translate(${graphViewport.x}px, ${graphViewport.y}px) scale(${graphViewport.scale})`,
+                }}
+              >
+                <svg className="graph-svg" width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+                  <defs>
+                    {/* Arrowhead markers */}
+                    <marker
+                      id="arrow"
+                      viewBox="0 0 10 10"
+                      refX="23"
+                      refY="5"
+                      markerWidth="6"
+                      markerHeight="6"
+                      orient="auto-start-reverse"
                     >
-                      {/* Glow circle */}
-                      <circle r="28" fill={nodeGlowColor} className="glow-circle" />
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+                    </marker>
+                    <marker
+                      id="arrow-compromised"
+                      viewBox="0 0 10 10"
+                      refX="23"
+                      refY="5"
+                      markerWidth="6"
+                      markerHeight="6"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" />
+                    </marker>
+                  </defs>
 
-                      {/* Main node boundary */}
-                      <circle
-                        r="20"
-                        fill="#0b1329"
-                        stroke={isRootSource ? '#ef4444' : isCompromised ? '#f43f5e' : isSelected ? '#38bdf8' : typeColor}
-                        strokeWidth={isRootSource ? 3 : isSelected || isCompromised ? 2.5 : 1.5}
-                      />
+                  {/* Vertical columns guidelines */}
+                  {[0, 1, 2, 3].map((colIdx) => (
+                    <line
+                      key={`guide-${colIdx}`}
+                      x1={90 + colIdx * 220}
+                      y1={30}
+                      x2={90 + colIdx * 220}
+                      y2={height - 30}
+                      stroke="#1e293b"
+                      strokeWidth={1}
+                      strokeDasharray="4,6"
+                    />
+                  ))}
 
-                      {/* Icon */}
-                      <text y="5" textAnchor="middle" fontSize="16" fill="#e2e8f0" style={{ pointerEvents: 'none' }}>
-                        {TYPE_DETAILS[node.node_type]?.icon}
-                      </text>
+                  {/* Render Edges */}
+                  {graph.edges.map((edge, i) => {
+                    const srcPos = nodePositions[edge.source]
+                    const tgtPos = nodePositions[edge.target]
+                    if (!srcPos || !tgtPos) return null
 
-                      {/* Name label */}
-                      <text y="36" textAnchor="middle" fontSize="11" fontWeight="500" fill="#e2e8f0" className="node-text">
-                        {node.name}
-                      </text>
+                    // Determine if this connection is compromised in the active simulation
+                    const isCompromised =
+                      simReport &&
+                      (simReport.risks[edge.source] || 0) >= 0.4 &&
+                      (simReport.risks[edge.target] || 0) >= 0.4
 
-                      {/* Risk score pill */}
-                      <g transform="translate(0, -25)">
-                        <rect
-                          x="-22"
-                          y="-7"
-                          width="44"
-                          height="13"
-                          rx="4"
-                          fill={isRootSource ? '#ef4444' : isCompromised ? '#f43f5e' : '#1e293b'}
-                          stroke={isRootSource || isCompromised ? 'none' : '#334155'}
-                          strokeWidth="0.5"
+                    return (
+                      <g key={`edge-${i}`}>
+                        <path
+                          d={`M ${srcPos.x} ${srcPos.y} L ${tgtPos.x} ${tgtPos.y}`}
+                          stroke={isCompromised ? '#f43f5e' : '#334155'}
+                          strokeWidth={isCompromised ? 2.5 : 1.5}
+                          fill="none"
+                          markerEnd={`url(#${isCompromised ? 'arrow-compromised' : 'arrow'})`}
+                          className={isCompromised ? 'edge-compromised' : ''}
                         />
-                        <text textAnchor="middle" y="2.5" fontSize="8" fontWeight="700" fill="#ffffff">
-                          {simReport
-                            ? `${Math.round(riskProb * 100)}%`
-                            : `${Math.round(node.base_vulnerability * 100)}%`}
+                        {/* Optional: Edge label on hover */}
+                        <text
+                          x={(srcPos.x + tgtPos.x) / 2}
+                          y={(srcPos.y + tgtPos.y) / 2 - 6}
+                          fill={isCompromised ? '#fda4af' : '#64748b'}
+                          fontSize="9"
+                          textAnchor="middle"
+                          className="edge-label"
+                        >
+                          {Math.round(edge.propagation_weight * 100)}%
                         </text>
                       </g>
-                    </g>
-                  )
-                })}
-              </svg>
+                    )
+                  })}
+
+                  {/* Render Nodes */}
+                  {graph.nodes.map((node) => {
+                    const pos = nodePositions[node.index]
+                    if (!pos) return null
+
+                    const typeColor = TYPE_DETAILS[node.node_type]?.color || '#cbd5e1'
+                    const isSelected = selectedNodeIndex === node.index
+
+                    // Risk indicators
+                    const riskProb = simReport ? simReport.risks[node.index] || 0 : 0
+                    const isCompromised = simReport && riskProb >= 0.4
+                    const isRootSource = simulatingNodeIndex === node.index
+
+                    let nodeGlowColor = 'rgba(148, 163, 184, 0.15)'
+                    if (isSelected) {
+                      nodeGlowColor = 'rgba(56, 189, 248, 0.4)'
+                    }
+                    if (simReport) {
+                      if (isRootSource) {
+                        nodeGlowColor = 'rgba(239, 68, 68, 0.8)'
+                      } else if (isCompromised) {
+                        nodeGlowColor = `rgba(244, 63, 94, ${0.4 + riskProb * 0.4})`
+                      }
+                    }
+
+                    return (
+                      <g
+                        key={`node-${node.index}`}
+                        className={`graph-node ${isSelected ? 'selected' : ''}`}
+                        transform={`translate(${pos.x}, ${pos.y})`}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          if (panRef.current.moved) return
+                          setSelectedNodeIndex(node.index)
+                        }}
+                      >
+                        {/* Glow circle */}
+                        <circle r="28" fill={nodeGlowColor} className="glow-circle" />
+
+                        {/* Main node boundary */}
+                        <circle
+                          r="20"
+                          fill="#0b1329"
+                          stroke={isRootSource ? '#ef4444' : isCompromised ? '#f43f5e' : isSelected ? '#38bdf8' : typeColor}
+                          strokeWidth={isRootSource ? 3 : isSelected || isCompromised ? 2.5 : 1.5}
+                        />
+
+                        {/* Icon */}
+                        <text y="5" textAnchor="middle" fontSize="16" fill="#e2e8f0" style={{ pointerEvents: 'none' }}>
+                          {TYPE_DETAILS[node.node_type]?.icon}
+                        </text>
+
+                        {/* Name label */}
+                        <text y="36" textAnchor="middle" fontSize="11" fontWeight="500" fill="#e2e8f0" className="node-text">
+                          {node.name}
+                        </text>
+
+                        {/* Risk score pill */}
+                        <g transform="translate(0, -25)">
+                          <rect
+                            x="-22"
+                            y="-7"
+                            width="44"
+                            height="13"
+                            rx="4"
+                            fill={isRootSource ? '#ef4444' : isCompromised ? '#f43f5e' : '#1e293b'}
+                            stroke={isRootSource || isCompromised ? 'none' : '#334155'}
+                            strokeWidth="0.5"
+                          />
+                          <text textAnchor="middle" y="2.5" fontSize="8" fontWeight="700" fill="#ffffff">
+                            {simReport
+                              ? `${Math.round(riskProb * 100)}%`
+                              : `${Math.round(node.base_vulnerability * 100)}%`}
+                          </text>
+                        </g>
+                      </g>
+                    )
+                  })}
+                </svg>
+              </div>
             )}
           </div>
         </section>

@@ -103,6 +103,17 @@ input, select, button {
   box-shadow: 0 6px 20px rgba(239, 68, 68, 0.45);
 }
 
+.btn--warning {
+  background: linear-gradient(135deg, var(--warning) 0%, #b45309 100%);
+  color: #030712;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.3);
+}
+
+.btn--warning:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(245, 158, 11, 0.45);
+}
+
 .btn--block {
   width: 100%;
 }
@@ -431,12 +442,16 @@ input, select, button {
   border: 1px solid rgba(255, 255, 255, 0.04);
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.4);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: auto;
+  cursor: grab;
+  overflow: hidden;
   position: relative;
   min-height: 480px;
+  touch-action: none;
+  user-select: none;
+}
+
+.graph-canvas-container:active {
+  cursor: grabbing;
 }
 
 .empty-state {
@@ -445,8 +460,20 @@ input, select, button {
   text-align: center;
 }
 
+.graph-viewport {
+  left: 50%;
+  position: absolute;
+  top: 50%;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
 .graph-svg {
   display: block;
+  margin-left: -425px;
+  margin-top: -240px;
+  min-width: 383px;
+  min-height: 216px;
 }
 
 /* Nodes & Edges Visual Effects */
