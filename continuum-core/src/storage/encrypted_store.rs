@@ -58,7 +58,6 @@ impl EncryptedSqliteStore {
             params![],
         )?;
 
-
         Ok(Self {
             conn,
             key: Zeroizing::new(key_bytes),

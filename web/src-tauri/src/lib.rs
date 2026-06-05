@@ -11,7 +11,7 @@
 //!   unlocking.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use continuum_core::storage::{EncryptedSqliteStore, Storage};
 use continuum_core::{ContinuumEngine, DependencyEdge, EdgeType, IdentityNode, NodeType, CONFIG};
@@ -57,12 +57,14 @@ pub struct SimulationReport {
     pub critical_nodes: Vec<usize>,
 }
 
+pub mod server;
+
 /// Thread-safe global state for the Tauri application.
 /// Manages the connection to the database and the graph engine in memory.
-struct AppState {
-    store: Mutex<Option<EncryptedSqliteStore>>,
-    engine: Mutex<Option<ContinuumEngine>>,
-    db_path: Mutex<Option<std::path::PathBuf>>,
+pub struct AppState {
+    pub store: Mutex<Option<EncryptedSqliteStore>>,
+    pub engine: Mutex<Option<ContinuumEngine>>,
+    pub db_path: Mutex<Option<std::path::PathBuf>>,
 }
 
 impl AppState {
@@ -209,7 +211,7 @@ fn populate_default_graph(engine: &mut ContinuumEngine) {
 #[tauri::command]
 fn unlock_db(
     app_handle: AppHandle,
-    state: State<'_, AppState>,
+    state: State<'_, Arc<AppState>>,
     passphrase: String,
 ) -> Result<String, String> {
     if passphrase.trim().is_empty() {
@@ -293,7 +295,7 @@ fn unlock_db(
 /// Locks the vault, clearing the SQLite database connection and engine from
 /// memory.
 #[tauri::command]
-fn lock_db(state: State<'_, AppState>) -> Result<String, String> {
+fn lock_db(state: State<'_, Arc<AppState>>) -> Result<String, String> {
     let mut store_guard = state.store.lock().map_err(|_| "Failed to lock store")?;
     let mut engine_guard = state.engine.lock().map_err(|_| "Failed to lock engine")?;
 
@@ -305,7 +307,7 @@ fn lock_db(state: State<'_, AppState>) -> Result<String, String> {
 
 /// Retrieves the current digital identity graph topology.
 #[tauri::command]
-fn get_graph(state: State<'_, AppState>) -> Result<UIGraph, String> {
+fn get_graph(state: State<'_, Arc<AppState>>) -> Result<UIGraph, String> {
     let engine_guard = state.engine.lock().map_err(|_| "Failed to lock engine")?;
     let engine = engine_guard
         .as_ref()
@@ -354,7 +356,7 @@ fn get_graph(state: State<'_, AppState>) -> Result<UIGraph, String> {
 /// Adds a node to the identity graph and persists it in the secure DB.
 #[tauri::command]
 fn add_node(
-    state: State<'_, AppState>,
+    state: State<'_, Arc<AppState>>,
     id: String,
     name: String,
     node_type: String,
@@ -397,7 +399,7 @@ fn add_node(
 /// Adds a dependency edge between two nodes and persists it in the secure DB.
 #[tauri::command]
 fn add_edge(
-    state: State<'_, AppState>,
+    state: State<'_, Arc<AppState>>,
     source: usize,
     target: usize,
     edge_type: String,
@@ -448,7 +450,7 @@ fn add_edge(
 
 /// Resets the graph back to the default demo state.
 #[tauri::command]
-fn reset_graph(state: State<'_, AppState>) -> Result<UIGraph, String> {
+fn reset_graph(state: State<'_, Arc<AppState>>) -> Result<UIGraph, String> {
     let mut store_guard = state.store.lock().map_err(|_| "Failed to lock store")?;
     let mut engine_guard = state.engine.lock().map_err(|_| "Failed to lock engine")?;
 
@@ -471,12 +473,35 @@ fn reset_graph(state: State<'_, AppState>) -> Result<UIGraph, String> {
     get_graph(state)
 }
 
+#[tauri::command]
+fn clear_graph(state: State<'_, Arc<AppState>>) -> Result<UIGraph, String> {
+    let mut store_guard = state.store.lock().map_err(|_| "Failed to lock store")?;
+    let mut engine_guard = state.engine.lock().map_err(|_| "Failed to lock engine")?;
+
+    let store = store_guard
+        .as_mut()
+        .ok_or_else(|| "Vault is locked".to_string())?;
+    let engine = engine_guard
+        .as_mut()
+        .ok_or_else(|| "Vault is locked".to_string())?;
+
+    engine.graph.clear();
+    store
+        .save_graph(&engine.graph)
+        .map_err(|e| format!("Failed to save graph changes: {}", e))?;
+
+    drop(engine_guard);
+    drop(store_guard);
+
+    get_graph(state)
+}
+
 /// Runs a cascading failure compromise simulation starting from a node.
 /// Computes blast radius, node risk levels, circular deadlocks, and critical
 /// vulnerabilities.
 #[tauri::command]
 fn run_simulation(
-    state: State<'_, AppState>,
+    state: State<'_, Arc<AppState>>,
     start_index: usize,
 ) -> Result<SimulationReport, String> {
     let engine_guard = state.engine.lock().map_err(|_| "Failed to lock engine")?;
@@ -562,9 +587,17 @@ fn run_simulation(
 /// starts the app.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let app_state = Arc::new(AppState::new());
+    let state_for_server = app_state.clone();
+
     tauri::Builder::default()
-        .manage(AppState::new())
-        .setup(|app| {
+        .manage(app_state)
+        .setup(move |app| {
+            let app_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                server::start_ingestion_server(app_handle, state_for_server).await;
+            });
+
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
@@ -582,6 +615,7 @@ pub fn run() {
             add_node,
             add_edge,
             reset_graph,
+            clear_graph,
             run_simulation
         ])
         .run(tauri::generate_context!())

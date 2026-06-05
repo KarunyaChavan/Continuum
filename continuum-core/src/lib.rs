@@ -11,6 +11,7 @@
 pub mod config;
 pub mod crypto;
 pub mod graph;
+pub mod ingestion;
 pub mod simulation;
 pub mod storage;
 
@@ -19,6 +20,7 @@ pub use config::{Config, CONFIG};
 pub use crypto::Argon2KeyManager;
 pub use crypto::{KeyManager, NoopKeyManager};
 pub use graph::{ContinuumEngine, DependencyEdge, EdgeType, IdentityNode, NodeType};
+pub use ingestion::ProviderInferencePayload;
 #[cfg(feature = "sqlite")]
 pub use storage::SqliteStore;
 pub use storage::{InMemoryStore, Storage};
